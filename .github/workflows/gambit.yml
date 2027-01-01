@@ -1,0 +1,17 @@
+name: Publish Gambit 4.1
+on:
+  push:
+    branches: [gambit-4-1]
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          cat parts/p[0-8] > Gambit-4.1.apk
+          echo '80772675a50dc951c47683378031223a2265e8897adf70a373ca7deef8ad6ff5  Gambit-4.1.apk' | sha256sum -c -
+          gh release create gambit-v4.1 Gambit-4.1.apk --target "$GITHUB_SHA" --title "Гамбит 4.1" --notes "Android ARM • SHA-256 80772675a50dc951c47683378031223a2265e8897adf70a373ca7deef8ad6ff5 • Lc0 https://github.com/LeelaChessZero/lc0/tree/v0.32.1" --latest=false
+        env:
+          GH_TOKEN: ${{ github.token }}
