@@ -1,0 +1,55 @@
+name: Publish Gambit Chess 5.2
+on:
+  push:
+    branches: [gambit-chess-5-2]
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Fetch the public base and update
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 -o base.apk 'https://github.com/shontashon61-create/T/releases/download/gambit-chess-v5.0/Gambit-Chess-5.0.apk'
+          echo '6fc730fb63e81d765773414ff2d6af0f51285ac40e74f9764a3294cff140bae7  base.apk' | sha256sum --check -
+          gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GH_REPO/git/blobs/6f9b27d0fd52bd2c9dbd01a6744597d950df1a13" > changes.bin
+          echo '3286eb288e23c29802fcc02c153ca8ed54a896c30cf27cfd9076305f3e654756  changes.bin' | sha256sum --check -
+      - name: Reassemble and verify the signed APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          with open('base.apk','rb') as previous, open('changes.bin','rb') as changes, open('Gambit-Chess-5.2.apk','wb') as out:
+              for index, offset, length in [[1,0,90405],[0,90405,289909770],[1,90405,18592],[0,290019814,19820950],[1,108997,45],[0,309840809,19745248],[1,109042,42],[0,329586099,27891],[1,109084,2589],[0,329616058,13809],[1,111673,1830259]]:
+                  source = (previous,changes)[index]
+                  source.seek(offset)
+                  while length:
+                      block = source.read(min(1048576, length))
+                      if not block: raise ValueError('Truncated input')
+                      out.write(block)
+                      length -= len(block)
+          PY
+          test "$(stat -c %s Gambit-Chess-5.2.apk)" = 331459600
+          echo '2c666ed59e169a73f706260362f4adce6ba3cc35c5945898c9290b09cf7091b1  Gambit-Chess-5.2.apk' | sha256sum --check -
+      - name: Publish APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > notes.md <<'NOTES'
+          Неофициальная модификация Chess.com 4.10.40 для Android 9+ на ARM.
+
+          В версии 5.2 «Гамбит» автоматически определяет цвет фигур снизу. В настройках можно выбрать сторону вручную. Автоход удалён.
+
+          У сборки новый ключ подписи. Установка поверх 5.0, 5.1 или официального приложения невозможна. При удалении приложения можно потерять локальные данные. Запуск на устройстве не проверен.
+
+          [Leela Chess Zero](https://github.com/LeelaChessZero/lc0/tree/v0.32.1)
+
+          SHA-256 `2c666ed59e169a73f706260362f4adce6ba3cc35c5945898c9290b09cf7091b1`
+          NOTES
+          gh release create gambit-chess-v5.2 Gambit-Chess-5.2.apk --repo "$GH_REPO" --target "$GITHUB_SHA" --title 'Гамбит 5.2 · Chess.com 4.10.40 (мод)' --notes-file notes.md --latest=false
