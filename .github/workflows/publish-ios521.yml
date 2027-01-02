@@ -1,0 +1,98 @@
+name: Publish Gambit iOS 5.2.1
+on:
+  push:
+    branches: [gambit-ios-5-2-1]
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Assemble and verify the build
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p parts
+          cat > objects.txt <<'OBJECTS'
+          000 94d4aff7f3a80b33cc7eb7433020cb308944c976
+          001 5eb26c61eddcc25710a8a82ff95c46e33705fed2
+          002 548a9ebee5be8ec55a0c0c3e2f7abfd4bddee22f
+          003 4e6475ae6d9591dca264d3e7bbc618db55a38953
+          004 fd618a298dd01de31119373e51cf9655d94555d7
+          005 1ffc236a9369fd15597fb2266c456889b37a8682
+          006 9393050b24f149118dfb494be790c30019c48179
+          007 0f6265f2eeb0e58e28b6e750521887a8cb4bd099
+          008 431804b147f6341a858752b03d2ad6052ba5d306
+          009 2ed2f3ccfc59875074ac99e5daf583d6fe5aafe7
+          010 661b502a5ea0c015fc47087eb903f31337006bea
+          011 a4cf3157881c243cbed8bb7b8b09bd6bb9001479
+          012 45284619fa3f86588ca9ce533b6fb354981d6885
+          013 52eccb41ee46a7b9e499e147608f0982f571f0f6
+          014 bc479029aa5d3999ec5a4def7f590618e14120f8
+          015 3947b9e690c338464a94cd27d7024c9c51b75f9b
+          016 7c56faa1c7d2e7b7460db1410836a7a8a030c897
+          017 b8f7c7cadcb4ba0525725aa79938b03389a7fc9c
+          018 027972801ffc9587d5ec8aeaca7be73f8db891af
+          019 4644fdf2aedbdecfa0ea8850d67e1a442a6d88db
+          020 d2f812a11e8e530a5fbe4ff7c315459074d82541
+          021 3549ff4941bfafd1dce2e10af4467cb66cb251b9
+          022 7a6033592313406e570d25b9368fa900fcd95cdf
+          023 5ea15bfecd357973588f139c44549769f8de9bb2
+          024 cb0c5f34dd73aeb7a9e6bf302df9fb6fd9af0a8b
+          025 c76a5c4cfc73311f97a704de2bc68aecc587ec12
+          026 2c993914b2b4349611a0ff3a196e1df94ee9e0f8
+          027 c0f3b5cd6683963445a8436fb17a39ee9bb90757
+          028 6e16c76d303f014c110d1633043177b0f3e0238a
+          029 a3967f61ba246fefadd54fca668266283633a65a
+          030 58f93b792aab78d0d464b1db8ee36ee65f1c64e8
+          031 3ef42cd9b331501e5e4060d9f9561c1156033b39
+          032 548a3298dd5c822b1399f1f9c3e6e88bcd2b0101
+          033 d480c07cfe45015402693835e5a426830b56c7c5
+          034 fbd36841e24f1db62c97aea17c2996296039c481
+          035 3c526bb6e1d1c567b363d8949b1fba5f8095e59c
+          036 3cc990043e84cb146f893143bf6851f68cc6f86d
+          037 e41fa528a6b6cf4d3691f8b9317a01265fd76926
+          038 a56a1fad22e59f999119d5af7c6518b238415a44
+          039 aa3b34d6357767d4ca93c1c6ae31e4bca71ec93c
+          040 0ddf58f81f3f67806f323d4acd718e51974af960
+          041 8276467ba9d2c5f06b4d40b5bb295d0507a66407
+          042 a046e3a3f7110d9b0ecad148085ee26abdf4bfb3
+          043 1c4a6fe36ea892fe5758b02480515cbe041116ad
+          044 dd586bc16b383313bb87ebc1e5d42453a0632103
+          045 8347765caa2645cb0b5e7bb4141a0dcba255d183
+          OBJECTS
+          fetch_part() {
+            local index="$1" sha="$2" file="parts/$1"
+            for delay in 1 4 12; do
+              if gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GH_REPO/git/blobs/$sha" > "$file" && [ "$(git hash-object "$file")" = "$sha" ]; then
+                return 0
+              fi
+              sleep "$delay"
+            done
+            echo "Download failed for part $index" >&2
+            return 1
+          }
+          export -f fetch_part
+          xargs -P 4 -n 2 bash -c 'fetch_part "$1" "$2"' _ < objects.txt
+          cat parts/[0-9][0-9][0-9] > Gambit-iOS-5.2.1-LCSign.ipa
+          test "$(stat -c %s Gambit-iOS-5.2.1-LCSign.ipa)" = 215441917
+          echo 'b453bec0f3bd979f2a7c4e1205b6bcb999b3db839f8b10e066a8c0d8fe2468bc  Gambit-iOS-5.2.1-LCSign.ipa' | sha256sum --check -
+      - name: Publish IPA
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > notes.md <<'NOTES'
+          Неофициальная модификация Chess.com 4.9.46 для iPhone, iOS 16.4 и новее. Для установки нужна личная подпись. На физическом iPhone не протестировано.
+
+          Отдельный идентификатор приложения. Удалены компоненты Apple Watch, виджеты и расширение уведомлений. Перед установкой подпиши IPA своим сертификатом в LCSign.
+
+          Нажми на пешку справа и выбери «Включить подсказки». Используется нейросеть Leela Chess Zero с локальным поиском ходов для iOS. Сила Elo и оценка в сотых пешки приблизительны. Распознавание настроено на стандартную зелёную доску.
+
+          SHA-256 `b453bec0f3bd979f2a7c4e1205b6bcb999b3db839f8b10e066a8c0d8fe2468bc`
+          NOTES
+          gh release create gambit-ios-v5.2.1 Gambit-iOS-5.2.1-LCSign.ipa --repo "$GH_REPO" --target "$GITHUB_SHA" --title 'Гамбит 5.2.1 · iPhone для LCSign' --notes-file notes.md --latest=false
+
