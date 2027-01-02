@@ -1,0 +1,24 @@
+name: Publish Gambit iOS 5.2.3
+on:
+  push:
+    branches: [gambit-ios-5-2-3]
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Verify and publish
+        run: |
+          set -euo pipefail
+          gh release download gambit-ios-v5.2.2 -p Gambit-iOS-5.2.2-LCSign.ipa -O build.ipa
+          echo '5dfef5dc94037336ece983e270241ca3eee6dbbb8bdc1d7f6c4421aa5eaa09e6  build.ipa' | sha256sum -c -
+          gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GH_REPO/git/blobs/49b33120ee0172f90d39fdbaf66903b5dd6bbb5d" > update.diff
+          test "$(git hash-object update.diff)" = "49b33120ee0172f90d39fdbaf66903b5dd6bbb5d"
+          git apply -p2 update.diff
+          echo '6ae1169914579aeb723f03a6329d3a2573cca35f127135ac7e490e946208c2be  build.ipa' | sha256sum -c -
+          mv build.ipa Gambit-iOS-5.2.3-LCSign.ipa
+          gh release create gambit-ios-v5.2.3 Gambit-iOS-5.2.3-LCSign.ipa --target "$GITHUB_SHA" --title 'Гамбит 5.2.3 · iPhone для LCSign' --notes 'Исправлена проверка видимости окна при запуске. Неофициальная сборка. Перед установкой нужна личная подпись. На iPhone не протестировано.' --latest=false
